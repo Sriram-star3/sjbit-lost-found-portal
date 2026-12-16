@@ -1,19 +1,26 @@
 const express = require('express');
 const Item = require('../models/Item');
+const Claim = require('../models/Claim');
 const Notification = require('../models/Notification');
-const { protect } = require('../middleware/auth');
+const { protect, adminOnly } = require('../middleware/auth');
 
 const router = express.Router();
 
 // @route   GET /api/items
 // Query: q, type, category, status
+// By default, archived items are hidden unless status=archived is requested
 router.get('/', async (req, res) => {
   try {
     const { q, type, category, status } = req.query;
     const filter = {};
     if (type) filter.type = type;
     if (category) filter.category = category;
-    if (status) filter.status = status;
+    if (status) {
+      filter.status = status;
+    } else {
+      // Hide archived from public browse by default
+      filter.status = { $ne: 'archived' };
+    }
     if (q) {
       filter.$or = [
         { title: { $regex: q, $options: 'i' } },
@@ -33,15 +40,16 @@ router.get('/', async (req, res) => {
 // @route   GET /api/items/stats/summary  (before /:id)
 router.get('/stats/summary', async (req, res) => {
   try {
-    const [total, open, claimPending, returned, lost, found] = await Promise.all([
-      Item.countDocuments(),
+    const [total, open, claimPending, returned, archived, lost, found] = await Promise.all([
+      Item.countDocuments({ status: { $ne: 'archived' } }),
       Item.countDocuments({ status: 'open' }),
       Item.countDocuments({ status: 'claim_pending' }),
       Item.countDocuments({ status: 'returned' }),
-      Item.countDocuments({ type: 'lost' }),
-      Item.countDocuments({ type: 'found' }),
+      Item.countDocuments({ status: 'archived' }),
+      Item.countDocuments({ type: 'lost', status: { $ne: 'archived' } }),
+      Item.countDocuments({ type: 'found', status: { $ne: 'archived' } }),
     ]);
-    res.json({ total, open, claimPending, returned, lost, found });
+    res.json({ total, open, claimPending, returned, archived, lost, found });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -85,7 +93,7 @@ router.post('/', protect, async (req, res) => {
       _id: { $ne: item._id },
       type: type === 'lost' ? 'found' : 'lost',
       category,
-      status: { $ne: 'returned' },
+      status: { $nin: ['returned', 'archived'] },
     });
     if (match) {
       await Notification.create({
@@ -97,6 +105,76 @@ router.post('/', protect, async (req, res) => {
 
     const populated = await item.populate('postedBy', 'name email usn');
     res.status(201).json(populated);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// @route   PATCH /api/items/:id/archive  — soft delete
+// Owner can archive their own open items; admin can archive any item
+router.patch('/:id/archive', protect, async (req, res) => {
+  try {
+    const item = await Item.findById(req.params.id);
+    if (!item) return res.status(404).json({ message: 'Item not found' });
+    if (item.status === 'archived') {
+      return res.status(400).json({ message: 'Item is already archived' });
+    }
+
+    const isOwner = String(item.postedBy) === String(req.user._id);
+    const isAdmin = req.user.role === 'admin';
+
+    if (!isOwner && !isAdmin) {
+      return res.status(403).json({ message: 'Not allowed to archive this item' });
+    }
+
+    // Owner can only archive open items (no active claim process)
+    if (isOwner && !isAdmin && item.status !== 'open') {
+      return res.status(400).json({
+        message: 'You can only archive open items. Contact admin if a claim is pending.',
+      });
+    }
+
+    item.status = 'archived';
+    await item.save();
+
+    res.json({ message: 'Item archived', item });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// @route   DELETE /api/items/:id  — hard delete
+// Owner can hard-delete their own open items; admin can hard-delete any
+// Also removes related claims and notifications
+router.delete('/:id', protect, async (req, res) => {
+  try {
+    const item = await Item.findById(req.params.id);
+    if (!item) return res.status(404).json({ message: 'Item not found' });
+
+    const isOwner = String(item.postedBy) === String(req.user._id);
+    const isAdmin = req.user.role === 'admin';
+
+    if (!isOwner && !isAdmin) {
+      return res.status(403).json({ message: 'Not allowed to delete this item' });
+    }
+
+    // Owner can only hard-delete open items
+    if (isOwner && !isAdmin && item.status !== 'open') {
+      return res.status(400).json({
+        message: 'You can only delete open items. Contact admin if a claim is pending or returned.',
+      });
+    }
+
+    const itemId = item._id;
+
+    // Cleanup related data
+    await Promise.all([
+      Claim.deleteMany({ item: itemId }),
+      Notification.deleteMany({ item: itemId }),
+      Item.findByIdAndDelete(itemId),
+    ]);
+
+    res.json({ message: 'Item permanently deleted' });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

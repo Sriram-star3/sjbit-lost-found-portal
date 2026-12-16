@@ -55,6 +55,7 @@ export default function Browse() {
           <option value="open">Open</option>
           <option value="claim_pending">Claim pending</option>
           <option value="returned">Returned</option>
+          <option value="archived">Archived</option>
         </select>
         <button className="btn" onClick={load}>
           Apply
