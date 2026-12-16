@@ -7,7 +7,7 @@ const { protect, adminOnly } = require('../middleware/auth');
 
 const router = express.Router();
 
-// @route   POST /api/claims
+// POST /api/claims
 router.post('/', protect, async (req, res) => {
   try {
     const { itemId, proof } = req.body;
@@ -42,13 +42,12 @@ router.post('/', protect, async (req, res) => {
     item.status = 'claim_pending';
     await item.save();
 
-    // Notify poster
     await Notification.create({
       user: item.postedBy,
       item: itemId,
       message: `Someone has submitted a claim on your found item: ${item.title}`,
     });
-    // Notify admins (special privilege)
+
     const admins = await User.find({ role: 'admin' });
     await Promise.all(
       admins.map((a) =>
@@ -70,7 +69,7 @@ router.post('/', protect, async (req, res) => {
   }
 });
 
-// @route   GET /api/claims/mine
+// GET /api/claims/mine
 router.get('/mine', protect, async (req, res) => {
   try {
     const claims = await Claim.find({ claimant: req.user._id })
@@ -82,7 +81,7 @@ router.get('/mine', protect, async (req, res) => {
   }
 });
 
-// @route   GET /api/claims/pending  (admin only)
+// GET /api/claims/pending (admin)
 router.get('/pending', protect, adminOnly, async (req, res) => {
   try {
     const claims = await Claim.find({ status: 'pending' })
@@ -96,7 +95,7 @@ router.get('/pending', protect, adminOnly, async (req, res) => {
   }
 });
 
-// @route   GET /api/claims  (admin - all claims)
+// GET /api/claims (admin - all)
 router.get('/', protect, adminOnly, async (req, res) => {
   try {
     const claims = await Claim.find()
@@ -110,7 +109,7 @@ router.get('/', protect, adminOnly, async (req, res) => {
   }
 });
 
-// @route   PATCH /api/claims/:id/decide  (admin only)
+// PATCH /api/claims/:id/decide (admin)
 router.patch('/:id/decide', protect, adminOnly, async (req, res) => {
   try {
     const { approve, remark } = req.body;
@@ -124,7 +123,6 @@ router.patch('/:id/decide', protect, adminOnly, async (req, res) => {
     claim.status = approve ? 'approved' : 'rejected';
     claim.remark =
       remark?.trim() || (approve ? 'Proof verified' : 'Details did not match');
-    // Record the special Admin who made the decision (audit trail)
     claim.reviewedBy = req.user._id;
     claim.reviewedAt = new Date();
     await claim.save();

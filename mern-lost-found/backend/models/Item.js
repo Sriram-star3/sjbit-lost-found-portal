@@ -25,7 +25,7 @@ const itemSchema = new mongoose.Schema(
       enum: ['open', 'claim_pending', 'returned', 'archived'],
       default: 'open',
     },
-    photo: { type: String, default: null }, // base64 or URL
+    photo: { type: String, default: null },
     postedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
@@ -37,4 +37,4 @@ const itemSchema = new mongoose.Schema(
 
 itemSchema.index({ title: 'text', description: 'text', location: 'text' });
 
-module.exports = mongoose.model('Item', itemSchema);
+module.exports = mongoose.models.Item || mongoose.model('Item', itemSchema);

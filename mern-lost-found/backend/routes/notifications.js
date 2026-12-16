@@ -4,7 +4,6 @@ const { protect } = require('../middleware/auth');
 
 const router = express.Router();
 
-// @route   GET /api/notifications
 router.get('/', protect, async (req, res) => {
   try {
     const notes = await Notification.find({ user: req.user._id })
@@ -17,7 +16,6 @@ router.get('/', protect, async (req, res) => {
   }
 });
 
-// @route   PATCH /api/notifications/read-all
 router.patch('/read-all', protect, async (req, res) => {
   try {
     await Notification.updateMany(
@@ -30,7 +28,6 @@ router.patch('/read-all', protect, async (req, res) => {
   }
 });
 
-// @route   PATCH /api/notifications/:id/read
 router.patch('/:id/read', protect, async (req, res) => {
   try {
     const note = await Notification.findOne({
