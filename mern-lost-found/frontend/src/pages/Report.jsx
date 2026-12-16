@@ -4,7 +4,7 @@ import api from '../api/client';
 import Toast from '../components/Toast';
 
 const CATS = ['ID Card', 'Electronics', 'Books & Stationery', 'Accessories', 'Documents', 'Personal items', 'Others'];
-const LOCS = ['Library', 'CSE Block', 'Main Block', 'Canteen', 'Parking Area', 'Sports Ground', 'CSE Lab 1', 'CSE Lab 2', 'Seminar Hall'];
+const LOCS = ['Library', 'CSE and ISE Block', 'Admin Block', 'Canteen', 'Parking Area', 'Sports Ground', 'Ground floor', '1st floor','2nd floor','3rd floor','4th floor', 'Seminar Hall'];
 
 export default function Report() {
   const navigate = useNavigate();

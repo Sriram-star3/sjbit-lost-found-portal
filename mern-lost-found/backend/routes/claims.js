@@ -48,7 +48,7 @@ router.post('/', protect, async (req, res) => {
       item: itemId,
       message: `Someone has submitted a claim on your found item: ${item.title}`,
     });
-    // Notify admins
+    // Notify admins (special privilege)
     const admins = await User.find({ role: 'admin' });
     await Promise.all(
       admins.map((a) =>
@@ -82,7 +82,7 @@ router.get('/mine', protect, async (req, res) => {
   }
 });
 
-// @route   GET /api/claims/pending  (admin)
+// @route   GET /api/claims/pending  (admin only)
 router.get('/pending', protect, adminOnly, async (req, res) => {
   try {
     const claims = await Claim.find({ status: 'pending' })
@@ -96,12 +96,13 @@ router.get('/pending', protect, adminOnly, async (req, res) => {
   }
 });
 
-// @route   GET /api/claims  (admin - all)
+// @route   GET /api/claims  (admin - all claims)
 router.get('/', protect, adminOnly, async (req, res) => {
   try {
     const claims = await Claim.find()
       .populate('item', 'title type category')
       .populate('claimant', 'name email')
+      .populate('reviewedBy', 'name email role')
       .sort({ createdAt: -1 });
     res.json(claims);
   } catch (err) {
@@ -109,7 +110,7 @@ router.get('/', protect, adminOnly, async (req, res) => {
   }
 });
 
-// @route   PATCH /api/claims/:id/decide  (admin)
+// @route   PATCH /api/claims/:id/decide  (admin only)
 router.patch('/:id/decide', protect, adminOnly, async (req, res) => {
   try {
     const { approve, remark } = req.body;
@@ -123,6 +124,9 @@ router.patch('/:id/decide', protect, adminOnly, async (req, res) => {
     claim.status = approve ? 'approved' : 'rejected';
     claim.remark =
       remark?.trim() || (approve ? 'Proof verified' : 'Details did not match');
+    // Record the special Admin who made the decision (audit trail)
+    claim.reviewedBy = req.user._id;
+    claim.reviewedAt = new Date();
     await claim.save();
 
     if (approve) {
@@ -147,6 +151,7 @@ router.patch('/:id/decide', protect, adminOnly, async (req, res) => {
     const populated = await claim.populate([
       { path: 'item', select: 'title status' },
       { path: 'claimant', select: 'name email' },
+      { path: 'reviewedBy', select: 'name email role' },
     ]);
     res.json(populated);
   } catch (err) {
