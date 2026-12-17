@@ -2,11 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
     "backend": {
-      "root": "mern-lost-found/backend",
+      "root": "backend",
       "framework": "express"
     },
     "frontend": {
-      "root": "mern-lost-found/frontend",
+      "root": "frontend",
       "framework": "vite"
     }
   },
